@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- `scripts/update-agent.sh <agent> [version]`: updates an installed agent by hand on Linux. It only replaces the binary (checks the `.sha256`, keeps the previous binary as `.bak`, restarts the service and rolls back if it does not start); configuration, token and systemd unit are left alone, unlike the install script. For agents that cannot update themselves, such as those built before the 2026-12-19 key rotation.
+
 ## [0.5.1] - 2026-12-19
 
 ### Security
