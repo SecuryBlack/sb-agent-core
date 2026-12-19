@@ -1,8 +1,9 @@
 # Changelog
 
-## [Unreleased]
+## [0.5.1] - 2026-12-19
 
 ### Security
+- **Release signing keys rotated.** `updater::VERIFYING_KEYS` now holds a new `sb-release-primary` and `sb-release-backup`. Both previous private keys were lost at the same time (not leaked), so there was nothing left to sign a handover release with. Agents built with the old pair reject every new release and must be reinstalled once with their install script, which checks the `.sha256` and not the signature; from then on they update themselves again. The old public keys are removed.
 - `install-lib.sh`: the systemd units written by `sb_write_systemd_unit` get per-agent hardening from `sb_systemd_hardening` (a table keyed by service name). `UMask=0077` for titanvault, oxipulse, cupraflow, securyblack-agent and any unknown agent; `StateDirectory=` with `StateDirectoryMode=0700` for ferro-sentry, titanvault and cromoforge; `NoNewPrivileges=yes` for titanvault, oxipulse, cupraflow and securyblack-agent; `PrivateTmp=yes` for titanvault, cupraflow and securyblack-agent. ferro-sentry and cromoforge keep `UMask=0022` because their child processes (package managers, docker build contexts) create files other users must read. No `ProtectSystem`/`ProtectHome`: every agent writes its config under `/etc` and some read the whole system. Applies on the next (re)install; the units of running servers are not rewritten.
 - `SB_SYSTEMD_UNIT_DIR` overrides where the unit is written (default `/etc/systemd/system`), for tests.
 
