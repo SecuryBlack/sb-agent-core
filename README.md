@@ -45,7 +45,7 @@ Los agentes corren como root y se actualizan solos, así que el updater (desde 0
 2. **Firma** — quien custodia la clave ejecuta en su máquina `scripts/sign-release.sh <owner/repo> <tag>`: firma cada `.tar.gz`/`.zip` (contexto = nombre del asset), regenera los `.sha256`, verifica y resube.
 3. **Publicar** — `gh release edit <tag> -R <owner/repo> --draft=false` (o `--publish` en el script). Ningún workflow de un agente debe publicar por su cuenta.
 
-Claves: convención `~/.sb-signing/sb-release-primary.{priv,pub}` (la que firma) y `sb-release-backup.*` (respaldo, guardada aparte; sirve para rotar si la principal se pierde o se compromete). Requiere `gh` autenticado y `cargo install zipsign`.
+Claves: convención `~/.sb-signing/sb-release-primary.{priv,pub}` (la que firma) y `sb-release-backup.*` (respaldo, guardada aparte; sirve para rotar si la principal se pierde o se compromete). La de respaldo no puede estar en el mismo equipo que la principal: en diciembre de 2026 se perdieron las dos a la vez y hubo que reinstalar todos los agentes. Requiere `gh` autenticado y `cargo install zipsign`.
 
 ---
 

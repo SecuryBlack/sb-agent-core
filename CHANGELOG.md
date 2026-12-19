@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.4.4] - 2026-12-19
+
+### Security
+- **Release signing keys rotated** (same change as 0.5.1, for agents still on 0.4). `updater::VERIFYING_KEYS` now holds a new `sb-release-primary` and `sb-release-backup`. Both previous private keys were lost at the same time (not leaked), so there was nothing left to sign a handover release with. Agents built with the old pair reject every new release and must be reinstalled once with their install script, which checks the `.sha256` and not the signature; from then on they update themselves again. The old public keys are removed.
+
 ## [0.4.3] - 2026-11-13
 
 ### Security
