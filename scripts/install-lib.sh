@@ -9,7 +9,7 @@
 #
 #   set -euo pipefail
 #   SB_AGENT_LABEL="oxipulse"
-#   LIB_URL="https://raw.githubusercontent.com/securyblack/sb-agent-core/main/scripts/install-lib.sh"
+#   LIB_URL="https://raw.githubusercontent.com/securyblack/sb-agent-core/master/scripts/install-lib.sh"
 #   LIB_TMP="$(mktemp)"
 #   curl -fsSL "$LIB_URL" -o "$LIB_TMP" && source "$LIB_TMP"
 #
@@ -114,12 +114,68 @@ sb_install_binary() {
 }
 
 # ─── Unidad systemd ───────────────────────────────────────────────────────────
+# Endurecimiento por agente. Todos corren como root (leen el sistema entero,
+# tocan el firewall, lanzan docker...), así que no hay User= ni
+# ProtectSystem/ProtectHome: eso rompería lo que hacen. Lo que sí se puede
+# sin romper nada va aquí, agente a agente, con el motivo al lado:
+#
+#   UMask=0077        lo que crea el agente (y sus hijos) nace 0600/0700.
+#                     NO en ferro-sentry ni cromoforge, que lanzan procesos
+#                     cuyos ficheros tienen que leer otros usuarios:
+#                     - ferro-sentry ejecuta apt-get/dnf (parches, ufw,
+#                       fail2ban, unattended-upgrades) y el script de repo de
+#                       CrowdSec: con 0077 el keyring y el .list quedan
+#                       ilegibles para el usuario _apt y los .pyc que
+#                       generan los postinst para los demás usuarios. Sus
+#                       ficheros propios ya llevan modo explícito (estado
+#                       0600/0700, señuelos 0644 con fchmod).
+#                     - cromoforge clona el repo y genera el contexto de
+#                       build en /tmp; COPY conserva los permisos, así que
+#                       con 0077 la app no podría leer sus ficheros si el
+#                       contenedor no corre como root.
+#   StateDirectory=   systemd crea /var/lib/<dir> 0700 (y corrige el modo de
+#                     uno que ya existía) antes de arrancar. Solo donde el
+#                     agente guarda estado ahí.
+#   NoNewPrivileges   ni el agente ni sus hijos ganan privilegios con setuid
+#                     ni transiciones de AppArmor/SELinux. NO en ferro-sentry
+#                     (instala paquetes: postinst que usan su/sudo o cambian
+#                     de perfil) ni cromoforge (railpack/buildkit).
+#   PrivateTmp        /tmp y /var/tmp propios. NO en ferro-sentry (vigila
+#                     /tmp del host), cromoforge (el build en /tmp lo lee el
+#                     demonio de docker, que ve el /tmp real) ni oxipulse
+#                     (el namespace de montajes ensuciaría la lista de discos).
+#
+# Un agente nuevo que no esté en la tabla se queda solo con UMask=0077:
+# añádelo aquí después de mirar qué escribe y qué lanza.
+# Contrato: sb-wiki/Tecnica/Diseño - ángel de la guarda.md.
+sb_systemd_hardening() {
+  local service_name="$1"
+  case "$service_name" in
+    ferro-sentry)
+      printf '%s\n' "UMask=0022" "StateDirectory=ferro-sentry" "StateDirectoryMode=0700" ;;
+    cromoforge)
+      printf '%s\n' "UMask=0022" "StateDirectory=cromoforge" "StateDirectoryMode=0700" ;;
+    titanvault)
+      printf '%s\n' "UMask=0077" "StateDirectory=titanvault" "StateDirectoryMode=0700" \
+        "NoNewPrivileges=yes" "PrivateTmp=yes" ;;
+    oxipulse)
+      printf '%s\n' "UMask=0077" "NoNewPrivileges=yes" ;;
+    cupraflow | securyblack-agent)
+      printf '%s\n' "UMask=0077" "NoNewPrivileges=yes" "PrivateTmp=yes" ;;
+    *)
+      printf '%s\n' "UMask=0077" ;;
+  esac
+}
+
 # sb_write_systemd_unit "oxipulse" "OxiPulse monitoring agent" "/usr/local/bin/oxipulse" ["/etc/oxipulse"] [restart_sec]
+# SB_SYSTEMD_UNIT_DIR cambia dónde se escribe (por defecto /etc/systemd/system;
+# los tests generan las unidades en un temporal).
 sb_write_systemd_unit() {
   local service_name="$1" description="$2" exec_start="$3" working_dir="${4:-}" restart_sec="${5:-10}"
-  local service_file="/etc/systemd/system/${service_name}.service"
-  local working_dir_line=""
+  local service_file="${SB_SYSTEMD_UNIT_DIR:-/etc/systemd/system}/${service_name}.service"
+  local working_dir_line="" hardening
   [[ -n "$working_dir" ]] && working_dir_line="WorkingDirectory=${working_dir}"
+  hardening="$(sb_systemd_hardening "$service_name")"
 
   sb_info "Writing systemd unit ${service_file}…"
   cat > "$service_file" <<EOF
@@ -137,6 +193,8 @@ ${working_dir_line}
 StandardOutput=journal
 StandardError=journal
 SyslogIdentifier=${service_name}
+# Endurecimiento: ver sb_systemd_hardening en sb-agent-core/scripts/install-lib.sh
+${hardening}
 
 [Install]
 WantedBy=multi-user.target
