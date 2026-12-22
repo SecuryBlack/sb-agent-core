@@ -68,12 +68,18 @@ sb_detect_arch_linux() {
 
 # ─── Última versión publicada en GitHub Releases ─────────────────────────────
 # sb_fetch_latest_version "securyblack/oxi-pulse"
+# Como en install-lib.ps1, se lee la redirección de
+# github.com/<repo>/releases/latest -> .../releases/tag/<tag>, no la API: la API
+# limita a 60 peticiones por hora e IP y a veces manda el JSON en una sola
+# línea, que rompía el sed con el que se leía (la URL de descarga salía mal).
 sb_fetch_latest_version() {
-  local repo="$1" version
+  local repo="$1" location version
   sb_info "Fetching latest release from GitHub…" >&2
-  version="$(curl -fsSL "https://api.github.com/repos/${repo}/releases/latest" \
-    | grep '"tag_name"' | head -1 | sed 's/.*"tag_name": *"\(.*\)".*/\1/')"
-  [[ -z "$version" ]] && sb_die "Could not determine latest version. Check your internet connection."
+  location="$(curl -fsSI -o /dev/null -w '%{redirect_url}' "https://github.com/${repo}/releases/latest")" \
+    || sb_die "Could not reach GitHub. Check your internet connection."
+  version="${location##*/releases/tag/}"
+  [[ "$location" == */releases/tag/* && "$version" =~ ^[A-Za-z0-9._-]+$ ]] \
+    || sb_die "Could not determine latest version of ${repo} (no published release?)."
   sb_info "Latest version: ${version}" >&2
   echo "$version"
 }

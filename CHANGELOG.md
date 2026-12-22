@@ -5,6 +5,9 @@
 ### Added
 - `scripts/update-agent.sh <agent> [version]`: updates an installed agent by hand on Linux. It only replaces the binary (checks the `.sha256`, keeps the previous binary as `.bak`, restarts the service and rolls back if it does not start); configuration, token and systemd unit are left alone, unlike the install script. For agents that cannot update themselves, such as those built before the 2026-12-19 key rotation.
 
+### Fixed
+- `install-lib.sh`: `sb_fetch_latest_version` reads the `releases/latest` redirect instead of the GitHub API, as `install-lib.ps1` already did. The API sometimes returns its JSON on a single line, which broke the parsing: the download URL came out wrong and the install failed halfway (`curl: (3) bad range specification in URL`). It also avoids the API limit of 60 requests per hour and IP.
+
 ## [0.5.1] - 2026-12-19
 
 ### Security
